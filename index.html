@@ -16,11 +16,24 @@
     .tbtn { flex:1; padding:14px; border-radius:12px; border:1px solid #4b5563; background:#1f2937; color:#fff; font-size:16px; font-weight:800; touch-action:manipulation; }
     .tbtn:active { background:#374151; }
     #fakeWin { position:fixed; padding:14px 22px; background:#10b981; color:#fff; border:none; border-radius:12px; font-weight:800; font-size:15px; cursor:pointer; display:none; box-shadow:0 10px 25px rgba(0,0,0,.4); z-index:99; }
+    .ai-bar { width:100%; max-width:740px; margin:8px 16px 0; padding:10px 14px; border-radius:12px; background:#1f2937; border:1px solid #374151; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
+    .ai-btn { padding:6px 12px; border-radius:8px; border:1px solid #4b5563; background:#111827; color:#f9fafb; font-size:12.5px; font-weight:700; cursor:pointer; }
+    .ai-btn:hover { background:#374151; }
+    .ai-btn.active { background:#10b981; color:#111827; border-color:#10b981; }
+    .ai-btn.primary { background:#6366f1; border-color:#6366f1; color:#fff; }
+    .ai-panel { width:100%; max-width:740px; margin:8px 16px 16px; padding:12px 14px; border-radius:12px; background:#1f2937; border:1px solid #374151; display:none; flex-direction:column; gap:10px; }
+    .ai-panel.open { display:flex; }
+    .ai-stats { display:flex; flex-wrap:wrap; gap:12px; font-size:13px; color:#d1d5db; }
+    .ai-stats b { color:#fde047; }
+    .ai-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+    .nn-wrap { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+    #nnCanvas { background:#111827; border:1px solid #374151; border-radius:8px; }
+    .nn-legend { font-size:12px; color:#9ca3af; line-height:1.6; }
   </style>
 </head>
 <body>
   <header class="top">
-    <a href="/">← FocusPlay</a>
+    <a href="paper.html" target="_blank">📄 研究小論文</a>
     <div style="font-weight:800;">😈 Don't Trust The Floor · <span id="lvlTxt">Level 1/5</span></div>
     <div style="font-size:13px;color:#f87171;font-weight:700;">💀 Deaths: <span id="deathTxt">0</span></div>
   </header>
@@ -36,6 +49,50 @@
   </div>
   <button id="fakeWin">🎉 YOU WIN! Click for Level 6 →</button>
 
+  <div class="ai-bar">
+    <div>🧬 <b>Neuroevolution AI</b> <span style="color:#9ca3af;font-size:12px;">(50 隻神經網路演化體平行學習)</span></div>
+    <button class="ai-btn primary" id="btnToggleAI">🤖 啟動 AI 訓練模式</button>
+  </div>
+
+  <div class="ai-panel" id="aiPanel">
+    <div class="ai-controls">
+      <button class="ai-btn active" id="btnAIRun">⏸ 暫停</button>
+      <button class="ai-btn" id="btnAIStepGen">⏭ 跳到下一代</button>
+      <button class="ai-btn" id="btnAIReset">🔄 重置演化</button>
+      <span style="color:#6b7280;margin:0 4px;">|</span>
+      <span style="color:#9ca3af;font-size:12px;">速度:</span>
+      <button class="ai-btn speed-btn active" data-speed="1">1x</button>
+      <button class="ai-btn speed-btn" data-speed="3">3x</button>
+      <button class="ai-btn speed-btn" data-speed="10">10x</button>
+      <button class="ai-btn speed-btn" data-speed="40">40x</button>
+      <span style="color:#6b7280;margin:0 4px;">|</span>
+      <span style="color:#9ca3af;font-size:12px;">關卡:</span>
+      <button class="ai-btn lvl-btn active" data-lvl="auto">自動闖關</button>
+      <button class="ai-btn lvl-btn" data-lvl="0">L1</button>
+      <button class="ai-btn lvl-btn" data-lvl="1">L2</button>
+      <button class="ai-btn lvl-btn" data-lvl="2">L3</button>
+      <button class="ai-btn lvl-btn" data-lvl="3">L4</button>
+      <button class="ai-btn lvl-btn" data-lvl="4">L5</button>
+    </div>
+    <div class="ai-stats" id="aiStats">
+      <span>世代: <b id="stGen">1</b></span>
+      <span>關卡: <b id="stLvl">1/5</b></span>
+      <span>存活: <b id="stAlive">50/50</b></span>
+      <span>本代通關: <b id="stWins">0</b></span>
+      <span>最高適應度: <b id="stFit">0</b></span>
+    </div>
+    <div class="nn-wrap">
+      <canvas id="nnCanvas" width="300" height="140"></canvas>
+      <div class="nn-legend">
+        <div><b>即時神經網路 (12 → 16 → 3)</b></div>
+        <div>• 輸入：座標、速度、接地、終點距離、地面探測、尖刺與天花板</div>
+        <div>• 輸出：◀ 左移 / ▶ 右移 / ▲ 跳躍</div>
+        <div>• <span style="color:#06b6d4;">青色框</span>為當前適應度最高個體</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="neuroevolution.js"></script>
   <script>
   (() => {
     const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -70,39 +127,30 @@
     const keys = { l: false, r: false, j: false };
     let player, platforms, spikes, goal, ceilingY, inverted, flagMoved;
 
-    function loadLevel(idx) {
-      level = idx;
-      lvlTxt.textContent = `Level ${idx + 1}/5`;
-      fakeWin.style.display = 'none';
-      fakeDodges = 0;
-      inverted = false;
-      flagMoved = false;
-      ceilingY = -40;
-      player = { x: 46, y: 260, vx: 0, vy: 0, w: 24, h: 24, onGround: false, coyote: 0 };
-      spikes = [];
-
+    function createLevelState(idx) {
+      let platforms = [], spikes = [], goal = {}, ceilingY = -40, quip = "";
       if (idx === 0) {
-        quipBox.textContent = "Level 1: Just walk to the green flag. Totally normal. Promise.";
+        quip = "Level 1: Just walk to the green flag. Totally normal. Promise.";
         platforms = [
           { x: 0, y: 310, w: 240, h: 70 },
-          { x: 240, y: 310, w: 120, h: 70, trapDrop: true, dropped: false }, // drops when stepped near!
+          { x: 240, y: 310, w: 120, h: 70, trapDrop: true, dropped: false },
           { x: 360, y: 310, w: 360, h: 70 },
         ];
-        goal = { x: 520, y: 274, w: 26, h: 36, runAway: true }; // runs to 665 when you get close!
+        goal = { x: 520, y: 274, w: 26, h: 36, runAway: true };
       } else if (idx === 1) {
-        quipBox.textContent = "Level 2: Jump the gap. Definitely do NOT expect spikes to pop out.";
+        quip = "Level 2: Jump the gap. Definitely do NOT expect spikes to pop out.";
         platforms = [
           { x: 0, y: 310, w: 190, h: 70 },
           { x: 250, y: 280, w: 140, h: 24 },
           { x: 460, y: 310, w: 260, h: 70 },
         ];
         spikes = [
-          { x: 300, y: 280, w: 38, h: 16, hidden: true, triggerX: 255 }, // pops up mid-platform!
+          { x: 300, y: 280, w: 38, h: 16, hidden: true, triggerX: 255 },
           { x: 540, y: 310, w: 42, h: 16, hidden: true, triggerX: 500 },
         ];
         goal = { x: 650, y: 274, w: 26, h: 36 };
       } else if (idx === 2) {
-        quipBox.textContent = "Level 3: Easy bridge! (Wait… why does Left feel weird?)";
+        quip = "Level 3: Easy bridge! (Wait… why does Left feel weird?)";
         platforms = [
           { x: 0, y: 310, w: 210, h: 70 },
           { x: 260, y: 285, w: 170, h: 24 },
@@ -111,15 +159,15 @@
         spikes = [{ x: 330, y: 269, w: 28, h: 16, hidden: false }];
         goal = { x: 650, y: 274, w: 26, h: 36 };
       } else if (idx === 3) {
-        quipBox.textContent = "Level 4: The ceiling is falling AND the door is blocked. Think backwards.";
+        quip = "Level 4: The ceiling is falling AND the door is blocked. Think backwards.";
         ceilingY = 0;
         platforms = [
           { x: 0, y: 310, w: 720, h: 70 },
-          { x: 580, y: 180, w: 26, h: 130 }, // solid wall blocking direct path!
+          { x: 580, y: 180, w: 26, h: 130 },
         ];
-        goal = { x: 645, y: 274, w: 26, h: 36 }; // walk OFF LEFT edge to wrap to right!
+        goal = { x: 645, y: 274, w: 26, h: 36 };
       } else {
-        quipBox.textContent = "Level 5: The Final Boss. One tiny jump to victory.";
+        quip = "Level 5: The Final Boss. One tiny jump to victory.";
         platforms = [
           { x: 0, y: 310, w: 220, h: 70 },
           { x: 290, y: 290, w: 120, h: 24, trapDrop: true, dropped: false },
@@ -127,6 +175,23 @@
         ];
         goal = { x: 640, y: 274, w: 26, h: 36, fakeWinTrigger: true };
       }
+      return { platforms, spikes, goal, ceilingY, quip };
+    }
+
+    function loadLevel(idx) {
+      level = idx;
+      lvlTxt.textContent = `Level ${idx + 1}/5`;
+      fakeWin.style.display = 'none';
+      fakeDodges = 0;
+      inverted = false;
+      flagMoved = false;
+      player = { x: 46, y: 260, vx: 0, vy: 0, w: 24, h: 24, onGround: false, coyote: 0 };
+      const st = createLevelState(idx);
+      platforms = st.platforms;
+      spikes = st.spikes;
+      goal = st.goal;
+      ceilingY = st.ceilingY;
+      quipBox.textContent = st.quip;
     }
 
     function burst(x, y, color, count = 18) {
@@ -349,8 +414,232 @@
     bindTouch('bLeft', 'l'); bindTouch('bRight', 'r'); bindTouch('bJump', 'j');
     document.getElementById('bReset').onclick = () => loadLevel(level);
 
+    // --- Neuroevolution AI Mode Integration ---
+    let aiMode = false;
+    let aiRunning = true;
+    let aiSpeed = 1;
+    let trainer = null;
+
+    const btnToggleAI = document.getElementById('btnToggleAI');
+    const aiPanel = document.getElementById('aiPanel');
+    const btnAIRun = document.getElementById('btnAIRun');
+    const btnAIStepGen = document.getElementById('btnAIStepGen');
+    const btnAIReset = document.getElementById('btnAIReset');
+    const nnCanvas = document.getElementById('nnCanvas');
+    const nnCtx = nnCanvas.getContext('2d');
+
+    function initTrainer() {
+      trainer = new window.NeuroevolutionTrainer({
+        populationSize: 50,
+        createLevelState,
+        canvasWidth: cv.width,
+        canvasHeight: cv.height,
+      });
+    }
+
+    btnToggleAI.onclick = () => {
+      aiMode = !aiMode;
+      aiPanel.classList.toggle('open', aiMode);
+      if (aiMode) {
+        if (!trainer) initTrainer();
+        btnToggleAI.textContent = '🎮 切換回玩家模式';
+        btnToggleAI.classList.remove('primary');
+        quipBox.textContent = '🧬 Neuroevolution 演化中：觀察群體如何透過天擇與突變學會閃避陷阱！';
+      } else {
+        btnToggleAI.textContent = '🤖 啟動 AI 訓練模式';
+        btnToggleAI.classList.add('primary');
+        loadLevel(level);
+      }
+    };
+
+    btnAIRun.onclick = () => {
+      aiRunning = !aiRunning;
+      btnAIRun.textContent = aiRunning ? '⏸ 暫停' : '▶ 繼續';
+      btnAIRun.classList.toggle('active', aiRunning);
+    };
+
+    btnAIStepGen.onclick = () => {
+      if (trainer) trainer.evolve();
+    };
+
+    btnAIReset.onclick = () => {
+      if (trainer) trainer.initPopulation();
+    };
+
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        aiSpeed = Number(btn.dataset.speed);
+      };
+    });
+
+    document.querySelectorAll('.lvl-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.lvl-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (!trainer) return;
+        if (btn.dataset.lvl === 'auto') {
+          trainer.autoAdvance = true;
+        } else {
+          trainer.autoAdvance = false;
+          trainer.setLevel(Number(btn.dataset.lvl));
+        }
+      };
+    });
+
+    function drawNN(brain) {
+      if (!brain) return;
+      nnCtx.clearRect(0, 0, nnCanvas.width, nnCanvas.height);
+      const layerX = [36, 150, 260];
+      const counts = [brain.inputSize, brain.hiddenSize, brain.outputSize];
+
+      const getPos = (lIdx, nIdx) => {
+        const count = counts[lIdx];
+        const pad = 12;
+        const span = nnCanvas.height - pad * 2;
+        const y = count === 1 ? nnCanvas.height / 2 : pad + (nIdx / (count - 1)) * span;
+        return { x: layerX[lIdx], y };
+      };
+
+      // Connections: input -> hidden
+      for (let i = 0; i < brain.hiddenSize; i++) {
+        const p2 = getPos(1, i);
+        for (let j = 0; j < brain.inputSize; j++) {
+          const w = brain.w1[i][j];
+          if (Math.abs(w) < 0.25) continue;
+          const p1 = getPos(0, j);
+          nnCtx.strokeStyle = w > 0 ? `rgba(16,185,129,${Math.min(0.6, Math.abs(w) / 2)})` : `rgba(239,68,68,${Math.min(0.6, Math.abs(w) / 2)})`;
+          nnCtx.lineWidth = 1;
+          nnCtx.beginPath(); nnCtx.moveTo(p1.x, p1.y); nnCtx.lineTo(p2.x, p2.y); nnCtx.stroke();
+        }
+      }
+
+      // Connections: hidden -> output
+      for (let i = 0; i < brain.outputSize; i++) {
+        const p2 = getPos(2, i);
+        for (let j = 0; j < brain.hiddenSize; j++) {
+          const w = brain.w2[i][j];
+          if (Math.abs(w) < 0.2) continue;
+          const p1 = getPos(1, j);
+          nnCtx.strokeStyle = w > 0 ? `rgba(16,185,129,${Math.min(0.7, Math.abs(w) / 2)})` : `rgba(239,68,68,${Math.min(0.7, Math.abs(w) / 2)})`;
+          nnCtx.lineWidth = 1.2;
+          nnCtx.beginPath(); nnCtx.moveTo(p1.x, p1.y); nnCtx.lineTo(p2.x, p2.y); nnCtx.stroke();
+        }
+      }
+
+      // Nodes
+      const acts = [brain.lastInputs, brain.lastHidden, brain.lastOutputs];
+      const outLabels = ['◀', '▶', '▲'];
+      for (let l = 0; l < 3; l++) {
+        for (let n = 0; n < counts[l]; n++) {
+          const pos = getPos(l, n);
+          const val = acts[l][n] || 0;
+          nnCtx.beginPath();
+          nnCtx.arc(pos.x, pos.y, l === 2 ? 7 : 3.5, 0, Math.PI * 2);
+          if (l === 2) {
+            nnCtx.fillStyle = val > 0.55 ? '#10b981' : '#374151';
+          } else {
+            const alpha = Math.min(1, Math.max(0.15, Math.abs(val)));
+            nnCtx.fillStyle = val >= 0 ? `rgba(56,189,248,${alpha})` : `rgba(248,113,113,${alpha})`;
+          }
+          nnCtx.fill();
+          if (l === 2) {
+            nnCtx.fillStyle = '#f9fafb';
+            nnCtx.font = 'bold 9px sans-serif';
+            nnCtx.fillText(outLabels[n], pos.x + 11, pos.y + 3);
+          }
+        }
+      }
+    }
+
+    function drawAI() {
+      const best = trainer.getBestAgent();
+      if (!best) return;
+
+      ctx.clearRect(0, 0, cv.width, cv.height);
+
+      // Draw world from best agent's perspective
+      for (const p of best.platforms) {
+        if (p.dropped) continue;
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(p.x, p.y, p.w, 6);
+      }
+
+      if (trainer.levelIdx === 3) {
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(0, 0, cv.width, best.ceilingY + 24);
+      }
+
+      for (const s of best.spikes) {
+        if (s.hidden) continue;
+        ctx.fillStyle = '#dc2626';
+        const cnt = Math.max(1, Math.floor(s.w / 14));
+        const sw = s.w / cnt;
+        for (let i = 0; i < cnt; i++) {
+          ctx.beginPath();
+          ctx.moveTo(s.x + i * sw, s.y + s.h);
+          ctx.lineTo(s.x + i * sw + sw / 2, s.y);
+          ctx.lineTo(s.x + (i + 1) * sw, s.y + s.h);
+          ctx.fill();
+        }
+      }
+
+      // Goal Flag
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(best.goal.x + 2, best.goal.y, 4, best.goal.h);
+      ctx.fillStyle = '#10b981';
+      ctx.beginPath();
+      ctx.moveTo(best.goal.x + 6, best.goal.y);
+      ctx.lineTo(best.goal.x + 28, best.goal.y + 10);
+      ctx.lineTo(best.goal.x + 6, best.goal.y + 20);
+      ctx.fill();
+
+      // Draw all alive/won agents semi-transparently
+      for (const a of trainer.agents) {
+        if (!a.alive && !a.won) continue;
+        if (a === best) continue;
+        ctx.fillStyle = a.won ? 'rgba(16,185,129,0.55)' : 'rgba(17,24,39,0.28)';
+        ctx.fillRect(a.player.x, a.player.y, a.player.w, a.player.h);
+      }
+
+      // Highlight best agent
+      ctx.fillStyle = best.won ? '#10b981' : '#06b6d4';
+      ctx.fillRect(best.player.x, best.player.y, best.player.w, best.player.h);
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(best.player.x, best.player.y, best.player.w, best.player.h);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(best.player.x + 5, best.player.y + 6, 4, 5);
+      ctx.fillRect(best.player.x + 15, best.player.y + 6, 4, 5);
+
+      // Update stats
+      const st = trainer.getStats();
+      lvlTxt.textContent = `Level ${st.level}/5 (AI)`;
+      document.getElementById('stGen').textContent = st.generation;
+      document.getElementById('stLvl').textContent = `${st.level}/5`;
+      document.getElementById('stAlive').textContent = `${st.alive}/${st.total}`;
+      document.getElementById('stWins').textContent = st.wins || st.lastGenWins;
+      document.getElementById('stFit').textContent = Math.max(st.bestFitness, st.bestEver);
+
+      drawNN(best.brain);
+    }
+
     loadLevel(0);
-    (function loop() { update(); draw(); requestAnimationFrame(loop); })();
+    (function loop() {
+      if (aiMode && trainer) {
+        if (aiRunning) {
+          for (let i = 0; i < aiSpeed; i++) trainer.step();
+        }
+        drawAI();
+      } else {
+        update();
+        draw();
+      }
+      requestAnimationFrame(loop);
+    })();
   })();
   </script>
 </body>
